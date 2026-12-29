@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CryoGyroscopr — Futuristic Cryogenic Vault</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top-left">
+        <div class="hud-panel">
+          <div class="hud-label">SCORE</div>
+          <div id="scoreVal" class="hud-value">000000</div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-label">COMBO</div>
+          <div id="comboVal" class="hud-value accent-cyan">x1</div>
+        </div>
+        <div class="hud-panel">
+          <div class="hud-label">SECTOR</div>
+          <div id="sectorVal" class="hud-value">01</div>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="bar-group">
+          <div class="bar-header">
+            <span>CRYO-INTEGRITY</span>
+            <span id="integrityPct">100%</span>
+          </div>
+          <div class="bar-track">
+            <div id="integrityBar" class="bar-fill integrity"></div>
+          </div>
+        </div>
+        <div class="bar-group">
+          <div class="bar-header">
+            <span>STASIS ENERGY</span>
+            <span id="energyPct">100%</span>
+          </div>
+          <div class="bar-track">
+            <div id="energyBar" class="bar-fill energy"></div>
+          </div>
+        </div>
+        <button id="muteBtn" class="icon-btn" title="Toggle Audio (M)">🔊</button>
+        <button id="pauseBtn" class="icon-btn" title="Pause (P / Esc)">⏸</button>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="startScreen" class="overlay">
+      <div class="modal">
+        <div class="badge">VAULT CONTAINMENT PROTOCOL // 0K-9</div>
+        <h1>CRYO<span>GYROSCOPR</span></h1>
+        <p class="subtitle">
+          Stabilize the breached cryogenic vault. Collect <strong>Cryo-Cells</strong>,
+          thread <strong>Stasis Rings</strong>, and shatter thermal drones with your
+          <strong>Cryo-Pulse</strong>.
+        </p>
+
+        <div class="controls-grid">
+          <div class="control-item"><kbd>WASD</kbd> / <kbd>Arrows</kbd> / <kbd>Mouse</kbd><span>Steer Gyro</span></div>
+          <div class="control-item"><kbd>Space</kbd> / <kbd>Click</kbd><span>Cryo-Pulse (Freeze)</span></div>
+          <div class="control-item"><kbd>Shift</kbd> / <kbd>Right-Click</kbd><span>Gyro-Boost (Ram)</span></div>
+          <div class="control-item"><kbd>P</kbd> / <kbd>M</kbd><span>Pause / Mute</span></div>
+        </div>
+
+        <div class="high-score-line">
+          HIGH SCORE: <span id="startHighScore">0</span>
+        </div>
+
+        <button id="startBtn" class="primary-btn">INITIATE CONTAINMENT</button>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pauseScreen" class="overlay hidden">
+      <div class="modal compact">
+        <h2>STASIS PAUSED</h2>
+        <p class="subtitle">Vault systems suspended.</p>
+        <div class="btn-row">
+          <button id="resumeBtn" class="primary-btn">RESUME</button>
+          <button id="restartFromPauseBtn" class="secondary-btn">RESTART</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverScreen" class="overlay hidden">
+      <div class="modal">
+        <div class="badge danger">THERMAL BREACH DETECTED</div>
+        <h2>CORE MELTDOWN</h2>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">FINAL SCORE</span>
+            <span id="finalScore" class="stat-val">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">HIGH SCORE</span>
+            <span id="finalHighScore" class="stat-val accent-cyan">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">SECTOR REACHED</span>
+            <span id="finalSector" class="stat-val">01</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">CELLS COLLECTED</span>
+            <span id="finalCells" class="stat-val">0</span>
+          </div>
+        </div>
+        <button id="restartBtn" class="primary-btn">REBOOT GYROSCOPR</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

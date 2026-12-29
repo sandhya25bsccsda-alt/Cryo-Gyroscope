@@ -1,0 +1,339 @@
+:root {
+  --bg-deep: #020813;
+  --panel-bg: rgba(6, 20, 40, 0.78);
+  --border-cyan: rgba(0, 240, 255, 0.35);
+  --cyan: #00f0ff;
+  --ice: #d6fbff;
+  --amber: #ff9d00;
+  --crimson: #ff2a5f;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--ice);
+  font-family: 'Share Tech Mono', monospace;
+}
+
+#game-container {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+}
+
+#gameCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+/* HUD */
+#hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 16px 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-top-left {
+  display: flex;
+  gap: 12px;
+}
+
+.hud-panel {
+  background: var(--panel-bg);
+  border: 1px solid var(--border-cyan);
+  border-radius: 6px;
+  padding: 8px 14px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 15px rgba(0, 240, 255, 0.1);
+}
+
+.hud-label {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: rgba(214, 251, 255, 0.65);
+}
+
+.hud-value {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ice);
+}
+
+.accent-cyan {
+  color: var(--cyan);
+  text-shadow: 0 0 10px rgba(0, 240, 255, 0.6);
+}
+
+.hud-top-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.bar-group {
+  width: 170px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-cyan);
+  border-radius: 6px;
+  padding: 7px 10px;
+  backdrop-filter: blur(6px);
+}
+
+.bar-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  letter-spacing: 1px;
+  margin-bottom: 5px;
+}
+
+.bar-track {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  transition: width 0.12s ease-out;
+}
+
+.bar-fill.integrity {
+  background: linear-gradient(90deg, #00c8ff, #7afcff);
+  box-shadow: 0 0 10px #00f0ff;
+}
+
+.bar-fill.energy {
+  background: linear-gradient(90deg, #0066ff, #00f0ff);
+  box-shadow: 0 0 8px #0099ff;
+}
+
+.icon-btn {
+  pointer-events: auto;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-cyan);
+  color: var(--ice);
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.icon-btn:hover {
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+}
+
+/* Overlays */
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(4, 18, 38, 0.78), rgba(2, 8, 19, 0.94));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  backdrop-filter: blur(5px);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.modal {
+  width: min(540px, 92vw);
+  background: rgba(6, 18, 36, 0.92);
+  border: 1px solid var(--border-cyan);
+  border-radius: 12px;
+  padding: 32px 28px;
+  text-align: center;
+  box-shadow: 0 0 40px rgba(0, 240, 255, 0.16), inset 0 0 24px rgba(0, 240, 255, 0.05);
+}
+
+.modal.compact {
+  width: min(380px, 90vw);
+}
+
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--cyan);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+
+.badge.danger {
+  color: var(--crimson);
+  border-color: rgba(255, 42, 95, 0.5);
+}
+
+h1 {
+  font-family: 'Orbitron', sans-serif;
+  font-size: clamp(28px, 5vw, 42px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  margin-bottom: 10px;
+  color: var(--ice);
+}
+
+h1 span {
+  color: var(--cyan);
+  text-shadow: 0 0 18px rgba(0, 240, 255, 0.65);
+}
+
+h2 {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 28px;
+  margin-bottom: 10px;
+}
+
+.subtitle {
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgba(214, 251, 255, 0.8);
+  margin-bottom: 22px;
+}
+
+.controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 20px;
+  text-align: left;
+}
+
+.control-item {
+  background: rgba(0, 240, 255, 0.05);
+  border: 1px solid rgba(0, 240, 255, 0.18);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.control-item span {
+  color: rgba(214, 251, 255, 0.7);
+}
+
+kbd {
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--cyan);
+  font-weight: bold;
+}
+
+.high-score-line {
+  font-size: 14px;
+  letter-spacing: 1.5px;
+  margin-bottom: 20px;
+  color: rgba(214, 251, 255, 0.85);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 20px 0 24px;
+}
+
+.stat-box {
+  background: rgba(0, 240, 255, 0.05);
+  border: 1px solid rgba(0, 240, 255, 0.2);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.stat-label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: rgba(214, 251, 255, 0.65);
+  margin-bottom: 4px;
+}
+
+.stat-val {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.btn-row {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+
+.primary-btn, .secondary-btn {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  padding: 13px 26px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.primary-btn {
+  background: linear-gradient(135deg, #00b8d4, #00f0ff);
+  color: #020813;
+  border: none;
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.45);
+}
+
+.primary-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 28px rgba(0, 240, 255, 0.75);
+}
+
+.secondary-btn {
+  background: transparent;
+  color: var(--ice);
+  border: 1px solid var(--border-cyan);
+}
+
+.secondary-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.1);
+}
+
+@media (max-width: 700px) {
+  #hud {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .bar-group {
+    width: 130px;
+  }
+  .controls-grid {
+    grid-template-columns: 1fr;
+  }
+}
