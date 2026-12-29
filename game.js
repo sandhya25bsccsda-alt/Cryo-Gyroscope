@@ -87,8 +87,24 @@
     outerAngle: 0,
     middleAngle: 0,
     innerAngle: 0,
+    selectedRing: null, // 'outer' | 'middle' | 'inner' | null
     pulseCooldown: 0,
   };
+
+  function selectRingAt(clientX, clientY) {
+    const dist = Math.hypot(clientX - gyro.x, clientY - gyro.y);
+    let hit = null;
+    if (dist <= gyro.radius * 0.58) hit = 'inner';
+    else if (dist <= gyro.radius * 0.86) hit = 'middle';
+    else if (dist <= gyro.radius * 1.15) hit = 'outer';
+
+    if (hit) {
+      gyro.selectedRing = gyro.selectedRing === hit ? null : hit;
+      playTone(hit === 'inner' ? 880 : hit === 'middle' ? 660 : 520, 0.1, 'sine', 0.07);
+      return true;
+    }
+    return false;
+  }
 
   let platforms = [];
   let chutes = { left: null, right: null };
@@ -165,8 +181,21 @@
   canvas.addEventListener('mousedown', (e) => {
     if (state.mode !== 'playing') return;
     ensureAudio();
-    if (e.button === 0) triggerValvePulse();
+    if (e.button === 0) {
+      if (!selectRingAt(e.clientX, e.clientY)) {
+        triggerValvePulse();
+      }
+    }
   });
+
+  canvas.addEventListener('wheel', (e) => {
+    if (state.mode !== 'playing' || !gyro.selectedRing) return;
+    e.preventDefault();
+    const delta = Math.sign(e.deltaY) * 0.22; // positive = clockwise, negative = anticlockwise
+    if (gyro.selectedRing === 'outer') gyro.outerAngle += delta;
+    else if (gyro.selectedRing === 'middle') gyro.middleAngle += delta;
+    else if (gyro.selectedRing === 'inner') gyro.innerAngle += delta;
+  }, { passive: false });
 
   canvas.addEventListener('touchmove', (e) => {
     if (e.touches.length > 0) {
@@ -177,7 +206,11 @@
   canvas.addEventListener('touchstart', (e) => {
     if (state.mode !== 'playing') return;
     ensureAudio();
-    if (e.touches.length === 2) triggerValvePulse();
+    if (e.touches.length === 1) {
+      selectRingAt(e.touches[0].clientX, e.touches[0].clientY);
+    } else if (e.touches.length === 2) {
+      triggerValvePulse();
+    }
   }, { passive: true });
 
   // Game State
@@ -365,6 +398,19 @@
     gyro.middleAngle -= (2.3 + state.sector * 0.3) * dt;
     gyro.innerAngle += (3.8 + state.sector * 0.45) * dt;
 
+    // Manual clockwise (E) / anticlockwise (Q) rotation for the selected ring
+    if (gyro.selectedRing) {
+      let rotDir = 0;
+      if (keys['q']) rotDir -= 1; // anticlockwise
+      if (keys['e']) rotDir += 1; // clockwise
+      if (rotDir !== 0) {
+        const manualSpeed = 4.5 * dt * rotDir;
+        if (gyro.selectedRing === 'outer') gyro.outerAngle += manualSpeed;
+        else if (gyro.selectedRing === 'middle') gyro.middleAngle += manualSpeed;
+        else if (gyro.selectedRing === 'inner') gyro.innerAngle += manualSpeed;
+      }
+    }
+
     // Platform tilt input
     let keyTilt = 0;
     if (keys['a'] || keys['arrowleft']) keyTilt -= 1;
@@ -541,12 +587,13 @@
     ctx.translate(gyro.x, gyro.y);
 
     // 1. Outer Gimbal Ring
+    const outerSel = gyro.selectedRing === 'outer';
     ctx.save();
     ctx.rotate(gyro.outerAngle);
-    ctx.strokeStyle = '#00f0ff';
-    ctx.lineWidth = 4;
-    ctx.shadowColor = '#00f0ff';
-    ctx.shadowBlur = 18;
+    ctx.strokeStyle = outerSel ? '#ffffff' : '#00f0ff';
+    ctx.lineWidth = outerSel ? 6 : 4;
+    ctx.shadowColor = outerSel ? '#ffffff' : '#00f0ff';
+    ctx.shadowBlur = outerSel ? 24 : 18;
     ctx.beginPath();
     ctx.arc(0, 0, gyro.radius, 0, Math.PI * 2);
     ctx.stroke();
@@ -562,19 +609,20 @@
     ctx.restore();
 
     // 2. Middle Gimbal Ring (counter-rotating)
+    const midSel = gyro.selectedRing === 'middle';
     ctx.save();
     ctx.rotate(gyro.middleAngle);
-    ctx.strokeStyle = '#38b6ff';
-    ctx.lineWidth = 3;
-    ctx.shadowColor = '#38b6ff';
-    ctx.shadowBlur = 12;
+    ctx.strokeStyle = midSel ? '#ffffff' : '#38b6ff';
+    ctx.lineWidth = midSel ? 5 : 3;
+    ctx.shadowColor = midSel ? '#ffffff' : '#38b6ff';
+    ctx.shadowBlur = midSel ? 22 : 12;
     ctx.beginPath();
     ctx.arc(0, 0, gyro.radius * 0.74, 0.2, Math.PI * 1.85);
     ctx.stroke();
 
     for (let i = 0; i < 3; i++) {
       const a = (i * Math.PI * 2) / 3;
-      ctx.fillStyle = '#7afcff';
+      ctx.fillStyle = midSel ? '#ffffff' : '#7afcff';
       ctx.beginPath();
       ctx.arc(Math.cos(a) * (gyro.radius * 0.74), Math.sin(a) * (gyro.radius * 0.74), 3, 0, Math.PI * 2);
       ctx.fill();
@@ -582,12 +630,13 @@
     ctx.restore();
 
     // 3. Inner Gimbal Ring (fast independent spin)
+    const innerSel = gyro.selectedRing === 'inner';
     ctx.save();
     ctx.rotate(gyro.innerAngle);
-    ctx.strokeStyle = '#a8f9ff';
-    ctx.lineWidth = 2.5;
-    ctx.shadowColor = '#7afcff';
-    ctx.shadowBlur = 10;
+    ctx.strokeStyle = innerSel ? '#ffffff' : '#a8f9ff';
+    ctx.lineWidth = innerSel ? 4.5 : 2.5;
+    ctx.shadowColor = innerSel ? '#ffffff' : '#7afcff';
+    ctx.shadowBlur = innerSel ? 20 : 10;
     ctx.beginPath();
     ctx.arc(0, 0, gyro.radius * 0.46, 0, Math.PI * 1.45);
     ctx.stroke();
@@ -606,10 +655,13 @@
 
     // Label
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(214, 251, 255, 0.65)';
+    ctx.fillStyle = gyro.selectedRing ? '#ffffff' : 'rgba(214, 251, 255, 0.65)';
     ctx.font = '11px "Share Tech Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('FROST-VALVE GYROSCOPR', 0, -gyro.radius - 12);
+    const label = gyro.selectedRing
+      ? `FROST-VALVE [${gyro.selectedRing.toUpperCase()} RING SELECTED]`
+      : 'FROST-VALVE GYROSCOPR';
+    ctx.fillText(label, 0, -gyro.radius - 12);
 
     ctx.restore();
   }
