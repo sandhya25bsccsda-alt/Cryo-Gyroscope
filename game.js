@@ -31,6 +31,15 @@
   const ringBtns = document.querySelectorAll('.ctrl-btn[data-ring]');
   const rotCCWBtn = document.getElementById('rotCCWBtn');
   const rotCWBtn = document.getElementById('rotCWBtn');
+  const levelBtns = document.querySelectorAll('.lvl-btn');
+  let selectedStartLevel = 1;
+
+  levelBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedStartLevel = Number(btn.dataset.level) || 1;
+      levelBtns.forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
 
   const STORAGE_KEY = 'cryogyroscopr_highscore_v1';
   let highScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
@@ -275,11 +284,11 @@
   function resetGame() {
     state.score = 0;
     state.combo = 1;
-    state.sector = 1;
+    state.sector = selectedStartLevel;
     state.elapsed = 0;
-    state.sectorTimeLeft = 25;
+    state.sectorTimeLeft = 25 + Math.min(15, selectedStartLevel * 2);
     state.sectorRouted = 0;
-    state.sectorObjective = 6;
+    state.sectorObjective = 5 + selectedStartLevel * 3;
     state.routedCount = 0;
     state.integrity = 100;
     state.energy = 100;
@@ -1023,7 +1032,7 @@
     ctx.fillStyle = 'rgba(214, 251, 255, 0.85)';
     ctx.font = '11px "Share Tech Mono", monospace';
     ctx.fillText(
-      `SECTOR ${String(state.sector).padStart(2, '0')} OBJ: ${state.sectorRouted}/${state.sectorObjective}  |  TIME: ${Math.max(0, Math.ceil(state.sectorTimeLeft))}s`,
+      `LEVEL ${state.sector} OBJ: ${state.sectorRouted}/${state.sectorObjective}  |  TIME: ${Math.max(0, Math.ceil(state.sectorTimeLeft))}s`,
       cx,
       58
     );
