@@ -482,11 +482,13 @@
       state.tiltInput *= 0.88;
     }
 
-    // External jolts
-    state.joltTimer -= dt;
-    if (state.joltTimer <= 0) {
-      triggerExternalJolt();
-      state.joltTimer = Math.max(4.5, 9.5 - state.sector * 0.6);
+    // External jolts (disabled in Level 1 beginner tutorial)
+    if (state.sector > 1) {
+      state.joltTimer -= dt;
+      if (state.joltTimer <= 0) {
+        triggerExternalJolt();
+        state.joltTimer = Math.max(4.5, 9.5 - state.sector * 0.6);
+      }
     }
     if (state.joltInstability > 0) {
       state.joltInstability = Math.max(0, state.joltInstability - dt * 0.38);
@@ -511,11 +513,13 @@
       spawnTimer = Math.max(0.75, 2.0 - state.sector * 0.14);
     }
 
-    // Spawn brittle frost fractures
-    fractureTimer -= dt;
-    if (fractureTimer <= 0) {
-      spawnFracture();
-      fractureTimer = Math.max(3.5, 7.5 - state.sector * 0.45);
+    // Spawn brittle frost fractures (disabled in Level 1 beginner tutorial)
+    if (state.sector > 1) {
+      fractureTimer -= dt;
+      if (fractureTimer <= 0) {
+        spawnFracture();
+        fractureTimer = Math.max(3.5, 7.5 - state.sector * 0.45);
+      }
     }
 
     // Update fractures & collision detection (platforms + vulnerable areas)
@@ -996,6 +1000,16 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Level 1 Beginner Tutorial Banner
+    if (state.sector === 1 && state.mode === 'playing') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.85)';
+      ctx.font = '12px "Share Tech Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('LEVEL 1 TUTORIAL: Click a ring + Q/E to align  |  A/D or Mouse to tilt platforms', width * 0.5, 86);
+      ctx.restore();
+    }
 
     if (state.flash > 0) {
       ctx.fillStyle = `rgba(255, 42, 95, ${state.flash * 0.4})`;
