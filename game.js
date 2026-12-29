@@ -293,6 +293,8 @@
     pulses = [];
     particles = [];
     fractures = [];
+    if (chutes.left) { chutes.left.count = 0; chutes.left.throughput = 0; chutes.left.glow = 0; }
+    if (chutes.right) { chutes.right.count = 0; chutes.right.throughput = 0; chutes.right.glow = 0; }
     spawnOrb();
     updateHUD();
   }
@@ -382,11 +384,23 @@
     }
   }
 
-  function endGame() {
+  function endGame(won = false) {
     state.mode = 'gameover';
     if (state.score > highScore) {
       highScore = state.score;
       localStorage.setItem(STORAGE_KEY, String(highScore));
+    }
+    const badge = gameOverScreen.querySelector('.badge');
+    const heading = gameOverScreen.querySelector('h2');
+    if (won) {
+      badge.textContent = 'VAULT CONTAINMENT STABILIZED';
+      badge.classList.remove('danger');
+      heading.textContent = 'VICTORY // ALL 3 SECTORS CLEARED';
+      playTone(880, 0.35, 'triangle', 0.1, 1320);
+    } else {
+      badge.textContent = 'THERMAL BREACH DETECTED';
+      badge.classList.add('danger');
+      heading.textContent = 'CORE MELTDOWN';
     }
     finalScore.textContent = state.score.toLocaleString();
     finalHighScore.textContent = highScore.toLocaleString();
@@ -443,6 +457,11 @@
     state.elapsed += dt;
     state.sectorTimeLeft -= dt;
     if (state.sectorRouted >= state.sectorObjective || state.sectorTimeLeft <= 0) {
+      if (state.sector >= 3 && state.sectorRouted >= state.sectorObjective) {
+        addScore(1000);
+        endGame(true);
+        return;
+      }
       // Sector Clear Reward & Level Progression
       if (state.sectorRouted >= state.sectorObjective) {
         addScore(500 * state.sector);
