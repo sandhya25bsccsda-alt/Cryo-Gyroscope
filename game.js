@@ -233,6 +233,9 @@
     combo: 1,
     sector: 1,
     elapsed: 0,
+    sectorTimeLeft: 25,
+    sectorRouted: 0,
+    sectorObjective: 6,
     routedCount: 0,
     integrity: 100,
     energy: 100,
@@ -270,6 +273,9 @@
     state.combo = 1;
     state.sector = 1;
     state.elapsed = 0;
+    state.sectorTimeLeft = 25;
+    state.sectorRouted = 0;
+    state.sectorObjective = 6;
     state.routedCount = 0;
     state.integrity = 100;
     state.energy = 100;
@@ -432,7 +438,20 @@
     if (state.mode !== 'playing') return;
 
     state.elapsed += dt;
-    state.sector = 1 + Math.floor(state.elapsed / 25);
+    state.sectorTimeLeft -= dt;
+    if (state.sectorRouted >= state.sectorObjective || state.sectorTimeLeft <= 0) {
+      // Sector Clear Reward & Level Progression
+      if (state.sectorRouted >= state.sectorObjective) {
+        addScore(500 * state.sector);
+        state.integrity = Math.min(100, state.integrity + 15);
+        state.energy = Math.min(100, state.energy + 30);
+        playTone(660, 0.28, 'triangle', 0.1, 1100);
+      }
+      state.sector++;
+      state.sectorRouted = 0;
+      state.sectorObjective = 5 + state.sector * 3;
+      state.sectorTimeLeft = 25 + Math.min(15, state.sector * 2);
+    }
     const balanceThreshold = state.sector >= 3 ? 0.18 : 0.3;
     const balanced = Math.abs(chutes.left.throughput - chutes.right.throughput) < balanceThreshold;
     const energyRegen = balanced ? 18 : 12;
@@ -661,6 +680,7 @@
           handled = true;
           if (o.type === c.type) {
             state.routedCount++;
+            state.sectorRouted++;
             c.count++;
             c.throughput = Math.min(1, c.throughput + 0.32);
             if (c.type === 'cryo') {
@@ -935,6 +955,15 @@
     const balanced = Math.abs(diff) < 0.3;
     ctx.fillStyle = balanced ? '#7afcff' : '#ff9d00';
     ctx.fillText(balanced ? 'SUPPLY: BALANCED' : 'SUPPLY: IMBALANCED', cx, baseY + 18);
+
+    // 3. Level Objective & Timer
+    ctx.fillStyle = 'rgba(214, 251, 255, 0.85)';
+    ctx.font = '11px "Share Tech Mono", monospace';
+    ctx.fillText(
+      `SECTOR ${String(state.sector).padStart(2, '0')} OBJ: ${state.sectorRouted}/${state.sectorObjective}  |  TIME: ${Math.max(0, Math.ceil(state.sectorTimeLeft))}s`,
+      cx,
+      58
+    );
     ctx.restore();
   }
 
