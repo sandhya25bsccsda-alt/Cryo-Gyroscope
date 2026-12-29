@@ -65,9 +65,10 @@
     osc.stop(now + duration);
   }
 
-  // Resize
+  // Resize & Layout
   let width = window.innerWidth;
   let height = window.innerHeight;
+
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = window.innerWidth;
@@ -75,25 +76,80 @@
     canvas.width = width * dpr;
     canvas.height = height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    buildLayout();
   }
+
+  // Single-Screen Layout Entities
+  const gyro = {
+    x: 0,
+    y: 0,
+    radius: 54,
+    angle: 0,
+    innerAngle: 0,
+    pulseCooldown: 0,
+  };
+
+  let platforms = [];
+  let chutes = { left: null, right: null };
+
+  function buildLayout() {
+    gyro.x = width * 0.5;
+    gyro.y = height * 0.24;
+    gyro.radius = Math.max(42, Math.min(62, Math.min(width, height) * 0.075));
+
+    const platW = Math.min(210, width * 0.22);
+    const platH = 14;
+
+    platforms = [
+      // Top central splitter platform directly under the frost-valve gyroscope
+      { x: width * 0.5, y: height * 0.43, w: platW * 1.15, h: platH, angle: 0, targetAngle: 0, invert: 1 },
+      // Mid-left and mid-right tilting platforms
+      { x: width * 0.30, y: height * 0.59, w: platW, h: platH, angle: 0, targetAngle: 0, invert: 1 },
+      { x: width * 0.70, y: height * 0.59, w: platW, h: platH, angle: 0, targetAngle: 0, invert: 1 },
+      // Lower central deflector platform
+      { x: width * 0.5, y: height * 0.74, w: platW * 1.2, h: platH, angle: 0, targetAngle: 0, invert: -1 },
+    ];
+
+    const chuteW = Math.min(180, width * 0.22);
+    const chuteH = 66;
+    chutes.left = {
+      x: width * 0.22 - chuteW / 2,
+      y: height - chuteH - 18,
+      w: chuteW,
+      h: chuteH,
+      type: 'cryo',
+      label: 'CRYO-CONTAINMENT',
+      color: '#00f0ff',
+      glow: 0,
+    };
+    chutes.right = {
+      x: width * 0.78 - chuteW / 2,
+      y: height - chuteH - 18,
+      w: chuteW,
+      h: chuteH,
+      type: 'slag',
+      label: 'THERMAL EXHAUST',
+      color: '#ff9d00',
+      glow: 0,
+    };
+  }
+
   window.addEventListener('resize', resize);
-  resize();
 
   // Input State
   const keys = {};
-  const pointer = { x: width / 2, y: height / 2, active: false };
+  let pointerTilt = null; // -1 to 1 when mouse/touch is used
 
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     keys[k] = true;
     if (k === 'p' || k === 'escape') {
-      if (state.mode === 'playing') togglePause();
-      else if (state.mode === 'paused') togglePause();
+      if (state.mode === 'playing' || state.mode === 'paused') togglePause();
     }
     if (k === 'm') toggleMute();
     if (k === ' ' && state.mode === 'playing') {
       e.preventDefault();
-      triggerPulse();
+      triggerValvePulse();
     }
   });
 
@@ -102,41 +158,25 @@
   });
 
   canvas.addEventListener('mousemove', (e) => {
-    pointer.x = e.clientX;
-    pointer.y = e.clientY;
-    pointer.active = true;
+    pointerTilt = ((e.clientX / width) - 0.5) * 2; // -1 (left) to +1 (right)
   });
 
   canvas.addEventListener('mousedown', (e) => {
     if (state.mode !== 'playing') return;
     ensureAudio();
-    if (e.button === 0) triggerPulse();
-    if (e.button === 2) keys['shift'] = true;
+    if (e.button === 0) triggerValvePulse();
   });
-
-  canvas.addEventListener('mouseup', (e) => {
-    if (e.button === 2) keys['shift'] = false;
-  });
-
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
   canvas.addEventListener('touchmove', (e) => {
     if (e.touches.length > 0) {
-      pointer.x = e.touches[0].clientX;
-      pointer.y = e.touches[0].clientY;
-      pointer.active = true;
+      pointerTilt = ((e.touches[0].clientX / width) - 0.5) * 2;
     }
   }, { passive: true });
 
   canvas.addEventListener('touchstart', (e) => {
     if (state.mode !== 'playing') return;
     ensureAudio();
-    if (e.touches.length > 0) {
-      pointer.x = e.touches[0].clientX;
-      pointer.y = e.touches[0].clientY;
-      pointer.active = true;
-    }
-    if (e.touches.length === 2) triggerPulse();
+    if (e.touches.length === 2) triggerValvePulse();
   }, { passive: true });
 
   // Game State
@@ -144,84 +184,54 @@
     mode: 'start', // start | playing | paused | gameover
     score: 0,
     combo: 1,
-    comboTimer: 0,
     sector: 1,
     elapsed: 0,
-    cellsCollected: 0,
-    shake: 0,
-    flash: 0,
-  };
-
-  const player = {
-    x: width / 2,
-    y: height / 2,
-    vx: 0,
-    vy: 0,
-    radius: 20,
-    angle: 0,
-    spinSpeed: 4,
+    routedCount: 0,
     integrity: 100,
     energy: 100,
-    pulseCooldown: 0,
-    invuln: 0,
-    boosted: false,
-    trail: [],
+    shake: 0,
+    flash: 0,
+    tiltInput: 0,
   };
 
-  let cells = [];
-  let drones = [];
-  let rings = [];
-  let lasers = [];
+  let orbs = [];
   let pulses = [];
   let particles = [];
   let bgMist = [];
 
   function initMist() {
     bgMist = [];
-    for (let i = 0; i < 45; i++) {
+    for (let i = 0; i < 40; i++) {
       bgMist.push({
         x: Math.random() * width,
         y: Math.random() * height,
-        r: 1 + Math.random() * 2.5,
-        vy: 15 + Math.random() * 35,
-        alpha: 0.15 + Math.random() * 0.45,
+        r: 1 + Math.random() * 2,
+        vy: 12 + Math.random() * 28,
+        alpha: 0.12 + Math.random() * 0.35,
       });
     }
   }
+
+  resize();
   initMist();
 
   function resetGame() {
     state.score = 0;
     state.combo = 1;
-    state.comboTimer = 0;
     state.sector = 1;
     state.elapsed = 0;
-    state.cellsCollected = 0;
+    state.routedCount = 0;
+    state.integrity = 100;
+    state.energy = 100;
     state.shake = 0;
     state.flash = 0;
+    state.tiltInput = 0;
 
-    player.x = width / 2;
-    player.y = height / 2;
-    player.vx = 0;
-    player.vy = 0;
-    player.angle = 0;
-    player.spinSpeed = 4;
-    player.integrity = 100;
-    player.energy = 100;
-    player.pulseCooldown = 0;
-    player.invuln = 0;
-    player.trail = [];
-
-    cells = [];
-    drones = [];
-    rings = [];
-    lasers = [];
+    gyro.pulseCooldown = 0;
+    orbs = [];
     pulses = [];
     particles = [];
-
-    for (let i = 0; i < 4; i++) spawnCell();
-    spawnRing();
-    spawnDrone();
+    spawnOrb();
     updateHUD();
   }
 
@@ -234,101 +244,53 @@
         y,
         vx: Math.cos(a) * s,
         vy: Math.sin(a) * s,
-        life: 0.4 + Math.random() * 0.4,
-        maxLife: 0.8,
+        life: 0.4 + Math.random() * 0.35,
+        maxLife: 0.75,
         r: 2 + Math.random() * 3,
         color,
       });
     }
   }
 
-  function spawnCell() {
-    const pad = 60;
-    cells.push({
-      x: pad + Math.random() * (width - pad * 2),
-      y: pad + Math.random() * (height - pad * 2),
-      r: 12,
-      pulse: Math.random() * Math.PI * 2,
+  function spawnOrb() {
+    const isSlag = Math.random() < Math.min(0.48, 0.28 + state.sector * 0.04);
+    orbs.push({
+      x: gyro.x + (Math.random() - 0.5) * 18,
+      y: gyro.y + gyro.radius + 6,
+      vx: (Math.random() - 0.5) * 55,
+      vy: 40,
+      r: 11,
+      type: isSlag ? 'slag' : 'cryo',
     });
   }
 
-  function spawnRing() {
-    const pad = 90;
-    rings.push({
-      x: pad + Math.random() * (width - pad * 2),
-      y: pad + Math.random() * (height - pad * 2),
-      r: 30,
-      rot: 0,
-      life: 14,
-    });
-  }
-
-  function spawnDrone() {
-    const edge = Math.floor(Math.random() * 4);
-    let x, y;
-    if (edge === 0) { x = Math.random() * width; y = -30; }
-    else if (edge === 1) { x = width + 30; y = Math.random() * height; }
-    else if (edge === 2) { x = Math.random() * width; y = height + 30; }
-    else { x = -30; y = Math.random() * height; }
-
-    drones.push({
-      x,
-      y,
-      vx: 0,
-      vy: 0,
-      r: 15,
-      speed: 75 + state.sector * 14 + Math.random() * 30,
-      frozen: 0,
-      angle: 0,
-    });
-  }
-
-  function spawnLaser() {
-    const horizontal = Math.random() < 0.5;
-    const pos = horizontal
-      ? 70 + Math.random() * (height - 140)
-      : 70 + Math.random() * (width - 140);
-    lasers.push({
-      horizontal,
-      pos,
-      warnTime: 1.35,
-      activeTime: 0.75,
-      timer: 0,
-    });
-  }
-
-  function triggerPulse() {
-    if (player.pulseCooldown > 0 || player.energy < 22) return;
-    player.energy -= 22;
-    player.pulseCooldown = 0.65;
+  function triggerValvePulse() {
+    if (gyro.pulseCooldown > 0 || state.energy < 25) return;
+    state.energy -= 25;
+    gyro.pulseCooldown = 0.7;
     pulses.push({
-      x: player.x,
-      y: player.y,
-      r: 20,
-      maxR: 185,
+      x: gyro.x,
+      y: gyro.y,
+      r: gyro.radius,
+      maxR: Math.max(width, height) * 0.55,
       alpha: 1,
     });
-    playTone(520, 0.25, 'triangle', 0.1, 140);
-    spawnParticles(player.x, player.y, '#00f0ff', 12, 140);
+    playTone(540, 0.25, 'triangle', 0.1, 160);
+    spawnParticles(gyro.x, gyro.y, '#00f0ff', 14, 150);
   }
 
   function addScore(base) {
     state.score += Math.round(base * state.combo);
     state.combo = Math.min(12, state.combo + 1);
-    state.comboTimer = 4.0;
   }
 
-  function damagePlayer(amount) {
-    if (player.invuln > 0) return;
-    player.integrity = Math.max(0, player.integrity - amount);
-    player.invuln = 0.75;
-    state.shake = 12;
-    state.flash = 0.35;
+  function damageVault(amount) {
+    state.integrity = Math.max(0, state.integrity - amount);
+    state.shake = 10;
+    state.flash = 0.32;
     state.combo = 1;
-    playTone(150, 0.3, 'sawtooth', 0.12, 55);
-    spawnParticles(player.x, player.y, '#ff2a5f', 18, 220);
-
-    if (player.integrity <= 0) {
+    playTone(150, 0.28, 'sawtooth', 0.11, 55);
+    if (state.integrity <= 0) {
       endGame();
     }
   }
@@ -342,7 +304,7 @@
     finalScore.textContent = state.score.toLocaleString();
     finalHighScore.textContent = highScore.toLocaleString();
     finalSector.textContent = String(state.sector).padStart(2, '0');
-    finalCells.textContent = state.cellsCollected;
+    finalCells.textContent = state.routedCount;
 
     hud.classList.add('hidden');
     gameOverScreen.classList.remove('hidden');
@@ -368,22 +330,18 @@
     comboVal.textContent = `x${state.combo}`;
     sectorVal.textContent = String(state.sector).padStart(2, '0');
 
-    const intPct = Math.round(player.integrity);
+    const intPct = Math.round(state.integrity);
     integrityPct.textContent = `${intPct}%`;
     integrityBar.style.width = `${intPct}%`;
 
-    const engPct = Math.round(player.energy);
+    const engPct = Math.round(state.energy);
     energyPct.textContent = `${engPct}%`;
     energyBar.style.width = `${engPct}%`;
   }
 
-  // Spawn timers
-  let droneTimer = 2.5;
-  let laserTimer = 6.0;
-  let ringTimer = 8.0;
+  let spawnTimer = 1.6;
 
   function update(dt) {
-    // Background mist always drifts
     for (const m of bgMist) {
       m.y += m.vy * dt;
       if (m.y > height + 5) {
@@ -396,183 +354,137 @@
 
     state.elapsed += dt;
     state.sector = 1 + Math.floor(state.elapsed / 25);
+    state.energy = Math.min(100, state.energy + 12 * dt);
 
-    if (state.comboTimer > 0) {
-      state.comboTimer -= dt;
-      if (state.comboTimer <= 0) state.combo = 1;
-    }
-
-    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 35);
+    if (gyro.pulseCooldown > 0) gyro.pulseCooldown -= dt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 32);
     if (state.flash > 0) state.flash = Math.max(0, state.flash - dt * 1.8);
 
-    // Player movement
-    let ax = 0;
-    let ay = 0;
-    if (keys['w'] || keys['arrowup']) ay -= 1;
-    if (keys['s'] || keys['arrowdown']) ay += 1;
-    if (keys['a'] || keys['arrowleft']) ax -= 1;
-    if (keys['d'] || keys['arrowright']) ax += 1;
+    gyro.angle += (1.8 + state.sector * 0.25) * dt;
+    gyro.innerAngle -= (3.1 + state.sector * 0.35) * dt;
 
-    const usingKeys = ax !== 0 || ay !== 0;
-    if (usingKeys) {
-      const len = Math.hypot(ax, ay);
-      ax /= len;
-      ay /= len;
-    } else if (pointer.active) {
-      const dx = pointer.x - player.x;
-      const dy = pointer.y - player.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 8) {
-        ax = dx / dist;
-        ay = dy / dist;
-      }
-    }
+    // Platform tilt input
+    let keyTilt = 0;
+    if (keys['a'] || keys['arrowleft']) keyTilt -= 1;
+    if (keys['d'] || keys['arrowright']) keyTilt += 1;
 
-    const boosting = (keys['shift'] || false) && player.energy > 5;
-    player.boosted = boosting;
-    const accel = boosting ? 1450 : 950;
-    if (boosting) {
-      player.energy = Math.max(0, player.energy - 28 * dt);
+    if (keyTilt !== 0) {
+      state.tiltInput = keyTilt;
+      pointerTilt = null;
+    } else if (pointerTilt !== null) {
+      state.tiltInput = Math.max(-1, Math.min(1, pointerTilt));
     } else {
-      player.energy = Math.min(100, player.energy + 11 * dt);
+      state.tiltInput *= 0.88;
     }
 
-    player.vx += ax * accel * dt;
-    player.vy += ay * accel * dt;
-
-    const damping = Math.pow(0.06, dt);
-    player.vx *= damping;
-    player.vy *= damping;
-
-    player.x += player.vx * dt;
-    player.y += player.vy * dt;
-
-    // Keep inside vault
-    const margin = player.radius + 8;
-    if (player.x < margin) { player.x = margin; player.vx *= -0.4; }
-    if (player.x > width - margin) { player.x = width - margin; player.vx *= -0.4; }
-    if (player.y < margin) { player.y = margin; player.vy *= -0.4; }
-    if (player.y > height - margin) { player.y = height - margin; player.vy *= -0.4; }
-
-    const speed = Math.hypot(player.vx, player.vy);
-    player.spinSpeed = 3.5 + speed * 0.015 + (boosting ? 6 : 0);
-    player.angle += player.spinSpeed * dt;
-
-    if (player.pulseCooldown > 0) player.pulseCooldown -= dt;
-    if (player.invuln > 0) player.invuln -= dt;
-
-    player.trail.push({ x: player.x, y: player.y, alpha: 0.65 });
-    if (player.trail.length > 14) player.trail.shift();
-    for (const t of player.trail) t.alpha *= 0.88;
-
-    // Spawners
-    droneTimer -= dt;
-    if (droneTimer <= 0) {
-      spawnDrone();
-      droneTimer = Math.max(0.85, 3.2 - state.sector * 0.25);
+    const maxTilt = 0.42; // ~24 degrees
+    for (const p of platforms) {
+      p.targetAngle = state.tiltInput * maxTilt * p.invert;
+      p.angle += (p.targetAngle - p.angle) * Math.min(1, dt * 12);
     }
 
-    laserTimer -= dt;
-    if (laserTimer <= 0) {
-      spawnLaser();
-      laserTimer = Math.max(2.2, 6.0 - state.sector * 0.35);
+    // Spawn orbs from central frost-valve gyroscope
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnOrb();
+      spawnTimer = Math.max(0.75, 2.0 - state.sector * 0.14);
     }
 
-    ringTimer -= dt;
-    if (ringTimer <= 0) {
-      if (rings.length < 2) spawnRing();
-      ringTimer = 7.5;
-    }
-
-    // Cells
-    for (let i = cells.length - 1; i >= 0; i--) {
-      const c = cells[i];
-      c.pulse += dt * 4;
-      if (Math.hypot(player.x - c.x, player.y - c.y) < player.radius + c.r) {
-        cells.splice(i, 1);
-        state.cellsCollected++;
-        player.integrity = Math.min(100, player.integrity + 6);
-        player.energy = Math.min(100, player.energy + 18);
-        addScore(100);
-        playTone(680 + state.combo * 35, 0.14, 'sine', 0.08, 980);
-        spawnParticles(c.x, c.y, '#00f0ff', 12, 130);
-        spawnCell();
-      }
-    }
-
-    // Stasis Rings
-    for (let i = rings.length - 1; i >= 0; i--) {
-      const r = rings[i];
-      r.rot += dt * 2.2;
-      r.life -= dt;
-      if (Math.hypot(player.x - r.x, player.y - r.y) < player.radius + r.r * 0.75) {
-        rings.splice(i, 1);
-        addScore(250);
-        player.energy = 100;
-        playTone(880, 0.22, 'triangle', 0.09, 1320);
-        spawnParticles(r.x, r.y, '#7afcff', 20, 180);
-      } else if (r.life <= 0) {
-        rings.splice(i, 1);
-      }
-    }
-
-    // Pulses
+    // Pulses (convert thermal slag into cryo-orbs!)
     for (let i = pulses.length - 1; i >= 0; i--) {
-      const p = pulses[i];
-      p.r += 520 * dt;
-      p.alpha = 1 - p.r / p.maxR;
-      for (const d of drones) {
-        if (Math.hypot(d.x - p.x, d.y - p.y) < p.r + d.r) {
-          d.frozen = 4.0;
+      const pu = pulses[i];
+      pu.r += 480 * dt;
+      pu.alpha = 1 - pu.r / pu.maxR;
+      for (const o of orbs) {
+        if (o.type === 'slag' && Math.hypot(o.x - pu.x, o.y - pu.y) < pu.r + o.r) {
+          o.type = 'cryo';
+          spawnParticles(o.x, o.y, '#00f0ff', 10, 120);
         }
       }
-      if (p.r >= p.maxR) pulses.splice(i, 1);
+      if (pu.r >= pu.maxR) pulses.splice(i, 1);
     }
 
-    // Drones
-    for (let i = drones.length - 1; i >= 0; i--) {
-      const d = drones[i];
-      if (d.frozen > 0) {
-        d.frozen -= dt;
-      } else {
-        const dx = player.x - d.x;
-        const dy = player.y - d.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        d.vx = (dx / dist) * d.speed;
-        d.vy = (dy / dist) * d.speed;
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        d.angle += dt * 4;
-      }
+    // Chute glow decay
+    chutes.left.glow = Math.max(0, chutes.left.glow - dt * 2.5);
+    chutes.right.glow = Math.max(0, chutes.right.glow - dt * 2.5);
 
-      if (Math.hypot(player.x - d.x, player.y - d.y) < player.radius + d.r) {
-        if (d.frozen > 0 || player.boosted) {
-          drones.splice(i, 1);
-          addScore(150);
-          playTone(420, 0.16, 'square', 0.07, 190);
-          spawnParticles(d.x, d.y, '#7afcff', 16, 200);
-        } else {
-          drones.splice(i, 1);
-          damagePlayer(22);
+    // Orbs physics & platform collisions
+    const gravity = 460;
+    for (let i = orbs.length - 1; i >= 0; i--) {
+      const o = orbs[i];
+      o.vy += gravity * dt;
+      o.x += o.vx * dt;
+      o.y += o.vy * dt;
+
+      // Side walls
+      if (o.x < o.r + 12) { o.x = o.r + 12; o.vx = Math.abs(o.vx) * 0.75; }
+      if (o.x > width - o.r - 12) { o.x = width - o.r - 12; o.vx = -Math.abs(o.vx) * 0.75; }
+
+      // Tilting platform collisions
+      for (const p of platforms) {
+        const dx = o.x - p.x;
+        const dy = o.y - p.y;
+        const cos = Math.cos(-p.angle);
+        const sin = Math.sin(-p.angle);
+        const localX = dx * cos - dy * sin;
+        const localY = dx * sin + dy * cos;
+
+        const halfW = p.w / 2;
+        const halfH = p.h / 2;
+
+        if (localX > -halfW - o.r && localX < halfW + o.r &&
+            localY > -halfH - o.r && localY < halfH + o.r) {
+          // Rotate velocity into platform space
+          const lvx = o.vx * cos - o.vy * sin;
+          let lvy = o.vx * sin + o.vy * cos;
+
+          if (lvy > 0) {
+            // Push out above platform
+            const clampedY = -halfH - o.r;
+            const wCos = Math.cos(p.angle);
+            const wSin = Math.sin(p.angle);
+            o.x = p.x + localX * wCos - clampedY * wSin;
+            o.y = p.y + localX * wSin + clampedY * wCos;
+
+            lvy = -lvy * 0.42;
+            const newVx = lvx * wCos - lvy * wSin + Math.sin(p.angle) * 180;
+            const newVy = lvx * wSin + lvy * wCos;
+            o.vx = newVx;
+            o.vy = newVy;
+          }
         }
       }
-    }
 
-    // Lasers
-    for (let i = lasers.length - 1; i >= 0; i--) {
-      const l = lasers[i];
-      l.timer += dt;
-      const active = l.timer >= l.warnTime;
-      if (active) {
-        const hit = l.horizontal
-          ? Math.abs(player.y - l.pos) < player.radius + 7
-          : Math.abs(player.x - l.pos) < player.radius + 7;
-        if (hit && !player.boosted) {
-          damagePlayer(18);
+      // Check Output Chutes
+      let handled = false;
+      for (const key of ['left', 'right']) {
+        const c = chutes[key];
+        if (o.x > c.x && o.x < c.x + c.w && o.y + o.r > c.y && o.y < c.y + c.h) {
+          handled = true;
+          if (o.type === c.type) {
+            state.routedCount++;
+            addScore(100);
+            state.integrity = Math.min(100, state.integrity + 3);
+            c.glow = 1;
+            playTone(o.type === 'cryo' ? 720 : 480, 0.14, 'sine', 0.08, 960);
+            spawnParticles(o.x, o.y, c.color, 14, 160);
+          } else {
+            damageVault(18);
+            spawnParticles(o.x, o.y, '#ff2a5f', 16, 180);
+          }
+          break;
         }
       }
-      if (l.timer >= l.warnTime + l.activeTime) {
-        lasers.splice(i, 1);
+
+      if (handled) {
+        orbs.splice(i, 1);
+        continue;
+      }
+
+      // Missed all chutes (fell to bottom)
+      if (o.y > height + 20) {
+        orbs.splice(i, 1);
+        damageVault(12);
       }
     }
 
@@ -594,8 +506,7 @@
     ctx.fillStyle = '#020813';
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle cryo grid
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.055)';
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.05)';
     ctx.lineWidth = 1;
     const step = 64;
     for (let x = 0; x < width; x += step) {
@@ -611,7 +522,6 @@
       ctx.stroke();
     }
 
-    // Drifting cryo mist
     for (const m of bgMist) {
       ctx.fillStyle = `rgba(160, 245, 255, ${m.alpha})`;
       ctx.beginPath();
@@ -619,68 +529,110 @@
       ctx.fill();
     }
 
-    // Vault border frame
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, width - 16, height - 16);
   }
 
-  function drawPlayer() {
-    // Trail
-    for (let i = 0; i < player.trail.length; i++) {
-      const t = player.trail[i];
-      const ratio = i / player.trail.length;
-      ctx.fillStyle = player.boosted
-        ? `rgba(0, 240, 255, ${t.alpha * 0.45})`
-        : `rgba(0, 180, 255, ${t.alpha * 0.25})`;
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, player.radius * ratio * 0.75, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (player.invuln > 0 && Math.floor(player.invuln * 16) % 2 === 0) return;
-
+  function drawCentralGyroscope() {
     ctx.save();
-    ctx.translate(player.x, player.y);
+    ctx.translate(gyro.x, gyro.y);
 
-    // Outer gyroscope ring
+    // Outer Frost-Valve Housing
     ctx.save();
-    ctx.rotate(player.angle);
-    ctx.strokeStyle = player.boosted ? '#ffffff' : '#00f0ff';
-    ctx.lineWidth = 3;
+    ctx.rotate(gyro.angle);
+    ctx.strokeStyle = '#00f0ff';
+    ctx.lineWidth = 4;
     ctx.shadowColor = '#00f0ff';
-    ctx.shadowBlur = 16;
+    ctx.shadowBlur = 18;
     ctx.beginPath();
-    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+    ctx.arc(0, 0, gyro.radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Gyroscope blades
-    for (let i = 0; i < 3; i++) {
-      const a = (i * Math.PI * 2) / 3;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
-      ctx.lineTo(Math.cos(a) * player.radius, Math.sin(a) * player.radius);
+      ctx.moveTo(Math.cos(a) * (gyro.radius * 0.55), Math.sin(a) * (gyro.radius * 0.55));
+      ctx.lineTo(Math.cos(a) * gyro.radius, Math.sin(a) * gyro.radius);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Inner counter-rotating ring
+    // Inner Counter-Rotating Gyro Ring
     ctx.save();
-    ctx.rotate(-player.angle * 1.6);
+    ctx.rotate(gyro.innerAngle);
     ctx.strokeStyle = '#7afcff';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(0, 0, player.radius * 0.55, 0.3, Math.PI * 1.7);
+    ctx.arc(0, 0, gyro.radius * 0.62, 0.25, Math.PI * 1.75);
     ctx.stroke();
     ctx.restore();
 
-    // Cryo core
+    // Core
     ctx.fillStyle = '#e0faff';
     ctx.beginPath();
-    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
     ctx.fill();
 
+    // Label
+    ctx.fillStyle = 'rgba(214, 251, 255, 0.65)';
+    ctx.font = '11px "Share Tech Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('FROST-VALVE GYROSCOPR', 0, -gyro.radius - 12);
+
     ctx.restore();
+  }
+
+  function drawPlatforms() {
+    for (const p of platforms) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+
+      ctx.fillStyle = 'rgba(8, 30, 58, 0.9)';
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 10;
+
+      ctx.beginPath();
+      ctx.roundRect(-p.w / 2, -p.h / 2, p.w, p.h, 5);
+      ctx.fill();
+      ctx.stroke();
+
+      // Center pivot hinge
+      ctx.fillStyle = '#e0faff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawChutes() {
+    for (const key of ['left', 'right']) {
+      const c = chutes[key];
+      ctx.save();
+      ctx.fillStyle = c.type === 'cryo'
+        ? `rgba(0, 240, 255, ${0.12 + c.glow * 0.25})`
+        : `rgba(255, 157, 0, ${0.12 + c.glow * 0.25})`;
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = c.color;
+      ctx.shadowBlur = 12 + c.glow * 14;
+
+      ctx.beginPath();
+      ctx.roundRect(c.x, c.y, c.w, c.h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = c.color;
+      ctx.font = 'bold 12px "Orbitron", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(c.label, c.x + c.w / 2, c.y + c.h / 2 + 4);
+      ctx.restore();
+    }
   }
 
   function render() {
@@ -693,102 +645,33 @@
     }
 
     drawVaultBackground();
-
-    // Lasers
-    for (const l of lasers) {
-      const active = l.timer >= l.warnTime;
-      ctx.save();
-      if (!active) {
-        ctx.strokeStyle = 'rgba(255, 157, 0, 0.55)';
-        ctx.setLineDash([10, 10]);
-        ctx.lineWidth = 2;
-      } else {
-        ctx.strokeStyle = '#ff2a5f';
-        ctx.shadowColor = '#ff2a5f';
-        ctx.shadowBlur = 18;
-        ctx.lineWidth = 10;
-      }
-      ctx.beginPath();
-      if (l.horizontal) {
-        ctx.moveTo(0, l.pos);
-        ctx.lineTo(width, l.pos);
-      } else {
-        ctx.moveTo(l.pos, 0);
-        ctx.lineTo(l.pos, height);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Stasis Rings
-    for (const r of rings) {
-      ctx.save();
-      ctx.translate(r.x, r.y);
-      ctx.rotate(r.rot);
-      ctx.strokeStyle = '#7afcff';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([12, 8]);
-      ctx.shadowColor = '#00f0ff';
-      ctx.shadowBlur = 12;
-      ctx.beginPath();
-      ctx.arc(0, 0, r.r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Cryo-Cells
-    for (const c of cells) {
-      const s = 1 + Math.sin(c.pulse) * 0.12;
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.scale(s, s);
-      ctx.strokeStyle = '#00f0ff';
-      ctx.fillStyle = 'rgba(0, 240, 255, 0.22)';
-      ctx.shadowColor = '#00f0ff';
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3;
-        const px = Math.cos(a) * c.r;
-        const py = Math.sin(a) * c.r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
+    drawCentralGyroscope();
+    drawPlatforms();
+    drawChutes();
 
     // Pulses
-    for (const p of pulses) {
+    for (const pu of pulses) {
       ctx.save();
-      ctx.strokeStyle = `rgba(0, 240, 255, ${p.alpha})`;
+      ctx.strokeStyle = `rgba(0, 240, 255, ${pu.alpha})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.arc(pu.x, pu.y, pu.r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // Drones
-    for (const d of drones) {
+    // Orbs
+    for (const o of orbs) {
+      const isCryo = o.type === 'cryo';
+      const color = isCryo ? '#00f0ff' : '#ff9d00';
       ctx.save();
-      ctx.translate(d.x, d.y);
-      ctx.rotate(d.angle);
-      const isFrozen = d.frozen > 0;
-      ctx.strokeStyle = isFrozen ? '#7afcff' : '#ff2a5f';
-      ctx.fillStyle = isFrozen ? 'rgba(122, 252, 255, 0.25)' : 'rgba(255, 42, 95, 0.22)';
-      ctx.shadowColor = isFrozen ? '#00f0ff' : '#ff2a5f';
-      ctx.shadowBlur = 12;
-      ctx.lineWidth = 2;
+      ctx.fillStyle = isCryo ? 'rgba(0, 240, 255, 0.3)' : 'rgba(255, 157, 0, 0.3)';
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(d.r, 0);
-      ctx.lineTo(-d.r * 0.7, d.r * 0.8);
-      ctx.lineTo(-d.r * 0.4, 0);
-      ctx.lineTo(-d.r * 0.7, -d.r * 0.8);
-      ctx.closePath();
+      ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -803,10 +686,6 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-
-    if (state.mode === 'playing' || state.mode === 'paused') {
-      drawPlayer();
-    }
 
     if (state.flash > 0) {
       ctx.fillStyle = `rgba(255, 42, 95, ${state.flash * 0.4})`;
@@ -827,7 +706,6 @@
   }
   requestAnimationFrame(loop);
 
-  // Button Handlers
   function startGame() {
     ensureAudio();
     resetGame();
