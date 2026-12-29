@@ -140,6 +140,8 @@
       label: 'CRYO-CONTAINMENT',
       color: '#00f0ff',
       glow: 0,
+      count: 0,
+      throughput: 0,
     };
     chutes.right = {
       x: width * 0.78 - chuteW / 2,
@@ -150,6 +152,8 @@
       label: 'THERMAL EXHAUST',
       color: '#ff9d00',
       glow: 0,
+      count: 0,
+      throughput: 0,
     };
   }
 
@@ -410,7 +414,9 @@
 
     state.elapsed += dt;
     state.sector = 1 + Math.floor(state.elapsed / 25);
-    state.energy = Math.min(100, state.energy + 12 * dt);
+    const balanced = Math.abs(chutes.left.throughput - chutes.right.throughput) < 0.3;
+    const energyRegen = balanced ? 18 : 12;
+    state.energy = Math.min(100, state.energy + energyRegen * dt);
 
     if (gyro.pulseCooldown > 0) gyro.pulseCooldown -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 32);
@@ -501,9 +507,11 @@
       if (pu.r >= pu.maxR) pulses.splice(i, 1);
     }
 
-    // Chute glow decay
+    // Chute glow & throughput decay
     chutes.left.glow = Math.max(0, chutes.left.glow - dt * 2.5);
     chutes.right.glow = Math.max(0, chutes.right.glow - dt * 2.5);
+    chutes.left.throughput = Math.max(0, chutes.left.throughput - dt * 0.18);
+    chutes.right.throughput = Math.max(0, chutes.right.throughput - dt * 0.18);
 
     // Orbs physics & platform collisions
     const gravity = 460;
@@ -560,8 +568,18 @@
           handled = true;
           if (o.type === c.type) {
             state.routedCount++;
-            addScore(100);
-            state.integrity = Math.min(100, state.integrity + 3);
+            c.count++;
+            c.throughput = Math.min(1, c.throughput + 0.32);
+            if (c.type === 'cryo') {
+              // Left Chute: restores Cryo-Integrity & Stasis Energy
+              state.integrity = Math.min(100, state.integrity + 4);
+              state.energy = Math.min(100, state.energy + 15);
+              addScore(100);
+            } else {
+              // Right Chute: vents heat, stabilizes platform jolts, & awards supply bonus
+              state.joltInstability = Math.max(0, state.joltInstability - 0.35);
+              addScore(150);
+            }
             c.glow = 1;
             playTone(o.type === 'cryo' ? 720 : 480, 0.14, 'sine', 0.08, 960);
             spawnParticles(o.x, o.y, c.color, 14, 160);
@@ -763,7 +781,20 @@
       ctx.fillStyle = c.color;
       ctx.font = 'bold 12px "Orbitron", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(c.label, c.x + c.w / 2, c.y + c.h / 2 + 4);
+      ctx.fillText(c.label, c.x + c.w / 2, c.y + 24);
+
+      // Separate throughput indicator bar & count
+      const barW = c.w - 24;
+      const barX = c.x + 12;
+      const barY = c.y + c.h - 20;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.fillRect(barX, barY, barW, 7);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(barX, barY, barW * c.throughput, 7);
+
+      ctx.font = '10px "Share Tech Mono", monospace';
+      ctx.fillStyle = 'rgba(214, 251, 255, 0.85)';
+      ctx.fillText(`THROUGHPUT: ${c.count} (${Math.round(c.throughput * 100)}%)`, c.x + c.w / 2, barY - 5);
       ctx.restore();
     }
   }
