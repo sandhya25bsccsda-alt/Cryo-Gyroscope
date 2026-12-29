@@ -309,11 +309,12 @@
     const fromLeft = Math.random() < 0.5;
     const len = 70 + Math.random() * 60;
     const angle = (Math.random() - 0.5) * 0.6;
+    const speedMult = state.sector >= 3 ? 1.45 : 1.0;
     fractures.push({
       x: fromLeft ? -len : width + len,
       y: height * (0.32 + Math.random() * 0.45),
-      vx: (fromLeft ? 1 : -1) * (45 + state.sector * 8),
-      vy: (Math.random() - 0.5) * 18,
+      vx: (fromLeft ? 1 : -1) * (45 + state.sector * 8) * speedMult,
+      vy: (Math.random() - 0.5) * 18 * speedMult,
       len,
       angle,
       hp: 2,
@@ -432,9 +433,14 @@
 
     state.elapsed += dt;
     state.sector = 1 + Math.floor(state.elapsed / 25);
-    const balanced = Math.abs(chutes.left.throughput - chutes.right.throughput) < 0.3;
+    const balanceThreshold = state.sector >= 3 ? 0.18 : 0.3;
+    const balanced = Math.abs(chutes.left.throughput - chutes.right.throughput) < balanceThreshold;
     const energyRegen = balanced ? 18 : 12;
     state.energy = Math.min(100, state.energy + energyRegen * dt);
+    if (state.sector >= 3 && !balanced) {
+      state.integrity = Math.max(0, state.integrity - 1.5 * dt);
+      if (state.integrity <= 0) endGame();
+    }
 
     if (gyro.pulseCooldown > 0) gyro.pulseCooldown -= dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 32);
@@ -482,12 +488,17 @@
       state.tiltInput *= 0.88;
     }
 
-    // External jolts (disabled in Level 1 beginner tutorial)
+    // External jolts (disabled in Level 1 beginner tutorial; multiple jolts in Level 3+)
     if (state.sector > 1) {
       state.joltTimer -= dt;
       if (state.joltTimer <= 0) {
         triggerExternalJolt();
-        state.joltTimer = Math.max(4.5, 9.5 - state.sector * 0.6);
+        if (state.sector >= 3) {
+          setTimeout(() => {
+            if (state.mode === 'playing') triggerExternalJolt();
+          }, 420);
+        }
+        state.joltTimer = Math.max(3.6, 9.5 - state.sector * 0.7);
       }
     }
     if (state.joltInstability > 0) {
