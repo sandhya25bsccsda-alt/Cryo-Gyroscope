@@ -84,7 +84,8 @@
     x: 0,
     y: 0,
     radius: 54,
-    angle: 0,
+    outerAngle: 0,
+    middleAngle: 0,
     innerAngle: 0,
     pulseCooldown: 0,
   };
@@ -360,8 +361,9 @@
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 32);
     if (state.flash > 0) state.flash = Math.max(0, state.flash - dt * 1.8);
 
-    gyro.angle += (1.8 + state.sector * 0.25) * dt;
-    gyro.innerAngle -= (3.1 + state.sector * 0.35) * dt;
+    gyro.outerAngle += (1.2 + state.sector * 0.2) * dt;
+    gyro.middleAngle -= (2.3 + state.sector * 0.3) * dt;
+    gyro.innerAngle += (3.8 + state.sector * 0.45) * dt;
 
     // Platform tilt input
     let keyTilt = 0;
@@ -538,9 +540,9 @@
     ctx.save();
     ctx.translate(gyro.x, gyro.y);
 
-    // Outer Frost-Valve Housing
+    // 1. Outer Gimbal Ring
     ctx.save();
-    ctx.rotate(gyro.angle);
+    ctx.rotate(gyro.outerAngle);
     ctx.strokeStyle = '#00f0ff';
     ctx.lineWidth = 4;
     ctx.shadowColor = '#00f0ff';
@@ -549,32 +551,61 @@
     ctx.arc(0, 0, gyro.radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3;
+    // Outer gimbal bearings & struts
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (gyro.radius * 0.55), Math.sin(a) * (gyro.radius * 0.55));
+      ctx.moveTo(Math.cos(a) * (gyro.radius * 0.78), Math.sin(a) * (gyro.radius * 0.78));
       ctx.lineTo(Math.cos(a) * gyro.radius, Math.sin(a) * gyro.radius);
       ctx.stroke();
     }
     ctx.restore();
 
-    // Inner Counter-Rotating Gyro Ring
+    // 2. Middle Gimbal Ring (counter-rotating)
+    ctx.save();
+    ctx.rotate(gyro.middleAngle);
+    ctx.strokeStyle = '#38b6ff';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#38b6ff';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(0, 0, gyro.radius * 0.74, 0.2, Math.PI * 1.85);
+    ctx.stroke();
+
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI * 2) / 3;
+      ctx.fillStyle = '#7afcff';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (gyro.radius * 0.74), Math.sin(a) * (gyro.radius * 0.74), 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 3. Inner Gimbal Ring (fast independent spin)
     ctx.save();
     ctx.rotate(gyro.innerAngle);
-    ctx.strokeStyle = '#7afcff';
+    ctx.strokeStyle = '#a8f9ff';
     ctx.lineWidth = 2.5;
+    ctx.shadowColor = '#7afcff';
+    ctx.shadowBlur = 10;
     ctx.beginPath();
-    ctx.arc(0, 0, gyro.radius * 0.62, 0.25, Math.PI * 1.75);
+    ctx.arc(0, 0, gyro.radius * 0.46, 0, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, gyro.radius * 0.46, Math.PI * 1.6, Math.PI * 1.9);
     ctx.stroke();
     ctx.restore();
 
-    // Core
+    // Central Frost-Valve Core
     ctx.fillStyle = '#e0faff';
+    ctx.shadowColor = '#00f0ff';
+    ctx.shadowBlur = 14;
     ctx.beginPath();
-    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
     ctx.fill();
 
     // Label
+    ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(214, 251, 255, 0.65)';
     ctx.font = '11px "Share Tech Mono", monospace';
     ctx.textAlign = 'center';
