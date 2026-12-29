@@ -246,6 +246,7 @@
   let orbs = [];
   let pulses = [];
   let particles = [];
+  let fractures = [];
   let bgMist = [];
 
   function initMist() {
@@ -282,6 +283,7 @@
     orbs = [];
     pulses = [];
     particles = [];
+    fractures = [];
     spawnOrb();
     updateHUD();
   }
@@ -301,6 +303,21 @@
         color,
       });
     }
+  }
+
+  function spawnFracture() {
+    const fromLeft = Math.random() < 0.5;
+    const len = 70 + Math.random() * 60;
+    const angle = (Math.random() - 0.5) * 0.6;
+    fractures.push({
+      x: fromLeft ? -len : width + len,
+      y: height * (0.32 + Math.random() * 0.45),
+      vx: (fromLeft ? 1 : -1) * (45 + state.sector * 8),
+      vy: (Math.random() - 0.5) * 18,
+      len,
+      angle,
+      hp: 2,
+    });
   }
 
   function spawnOrb() {
@@ -400,6 +417,7 @@
   }
 
   let spawnTimer = 1.6;
+  let fractureTimer = 5.5;
 
   function update(dt) {
     for (const m of bgMist) {
@@ -493,7 +511,24 @@
       spawnTimer = Math.max(0.75, 2.0 - state.sector * 0.14);
     }
 
-    // Pulses (convert thermal slag into cryo-orbs!)
+    // Spawn brittle frost fractures
+    fractureTimer -= dt;
+    if (fractureTimer <= 0) {
+      spawnFracture();
+      fractureTimer = Math.max(3.5, 7.5 - state.sector * 0.45);
+    }
+
+    // Update fractures
+    for (let i = fractures.length - 1; i >= 0; i--) {
+      const f = fractures[i];
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      if (f.x < -f.len - 40 || f.x > width + f.len + 40 || f.hp <= 0) {
+        fractures.splice(i, 1);
+      }
+    }
+
+    // Pulses (convert thermal slag into cryo-orbs & shatter fractures!)
     for (let i = pulses.length - 1; i >= 0; i--) {
       const pu = pulses[i];
       pu.r += 480 * dt;
@@ -502,6 +537,14 @@
         if (o.type === 'slag' && Math.hypot(o.x - pu.x, o.y - pu.y) < pu.r + o.r) {
           o.type = 'cryo';
           spawnParticles(o.x, o.y, '#00f0ff', 10, 120);
+        }
+      }
+      for (let j = fractures.length - 1; j >= 0; j--) {
+        const f = fractures[j];
+        if (Math.hypot(f.x - pu.x, f.y - pu.y) < pu.r + f.len * 0.4) {
+          f.hp = 0;
+          addScore(75);
+          spawnParticles(f.x, f.y, '#a8f9ff', 14, 170);
         }
       }
       if (pu.r >= pu.maxR) pulses.splice(i, 1);
@@ -812,6 +855,27 @@
     drawCentralGyroscope();
     drawPlatforms();
     drawChutes();
+
+    // Brittle Frost Fractures
+    for (const f of fractures) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.angle);
+      ctx.strokeStyle = 'rgba(180, 248, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.shadowColor = '#7afcff';
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      const segs = 5;
+      for (let s = 0; s <= segs; s++) {
+        const px = -f.len / 2 + (f.len * s) / segs;
+        const py = (s % 2 === 0 ? -1 : 1) * (s === 0 || s === segs ? 0 : 7);
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Pulses
     for (const pu of pulses) {
