@@ -253,6 +253,7 @@
   let pulses = [];
   let particles = [];
   let fractures = [];
+  let floatingTexts = [];
   let bgMist = [];
 
   function initMist() {
@@ -293,6 +294,7 @@
     pulses = [];
     particles = [];
     fractures = [];
+    floatingTexts = [];
     if (chutes.left) { chutes.left.count = 0; chutes.left.throughput = 0; chutes.left.glow = 0; }
     if (chutes.right) { chutes.right.count = 0; chutes.right.throughput = 0; chutes.right.glow = 0; }
     spawnOrb();
@@ -366,6 +368,10 @@
     for (const p of platforms) {
       p.joltOffset = (Math.random() - 0.5) * 0.55;
     }
+  }
+
+  function spawnFloatingText(x, y, text, color = '#00f0ff') {
+    floatingTexts.push({ x, y, text, color, life: 0.9, maxLife: 0.9 });
   }
 
   function addScore(base) {
@@ -710,10 +716,12 @@
               state.integrity = Math.min(100, state.integrity + 4);
               state.energy = Math.min(100, state.energy + 15);
               addScore(100);
+              spawnFloatingText(o.x, o.y - 10, `+${100 * state.combo}`, '#00f0ff');
             } else {
               // Right Chute: vents heat, stabilizes platform jolts, & awards supply bonus
               state.joltInstability = Math.max(0, state.joltInstability - 0.35);
               addScore(150);
+              spawnFloatingText(o.x, o.y - 10, `+${150 * state.combo} STABILIZED`, '#ff9d00');
             }
             c.glow = 1;
             playTone(o.type === 'cryo' ? 720 : 480, 0.14, 'sine', 0.08, 960);
@@ -747,6 +755,14 @@
       pt.vy *= 0.94;
       pt.life -= dt;
       if (pt.life <= 0) particles.splice(i, 1);
+    }
+
+    // Floating Texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y -= 36 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
     }
 
     updateHUD();
@@ -1062,6 +1078,17 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // Floating Texts
+    for (const ft of floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = ft.color;
+      ctx.font = 'bold 12px "Orbitron", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
 
     // Level 1 Beginner Tutorial Banner
     if (state.sector === 1 && state.mode === 'playing') {
