@@ -808,6 +808,17 @@
       : 'FROST-VALVE GYROSCOPR';
     ctx.fillText(label, 0, -gyro.radius - 12);
 
+    // Ring Alignment Indicators (top reference notch + 3 ring alignment dots)
+    const norm = (a) => Math.abs(((a % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
+    const alignOuter = Math.max(0, 1 - norm(gyro.outerAngle) / Math.PI);
+    const alignMid = Math.max(0, 1 - norm(gyro.middleAngle) / Math.PI);
+    const alignInner = Math.max(0, 1 - norm(gyro.innerAngle) / Math.PI);
+    const avgAlign = Math.round(((alignOuter + alignMid + alignInner) / 3) * 100);
+
+    ctx.fillStyle = avgAlign > 75 ? '#00f0ff' : 'rgba(214, 251, 255, 0.7)';
+    ctx.font = '10px "Share Tech Mono", monospace';
+    ctx.fillText(`RING ALIGNMENT: ${avgAlign}%`, 0, gyro.radius + 18);
+
     ctx.restore();
   }
 
@@ -877,6 +888,41 @@
     }
   }
 
+  function drawTelemetryMeters() {
+    const cx = width * 0.5;
+    const baseY = height - 62;
+    const meterW = Math.min(200, width * 0.24);
+
+    // 1. Live Stability Meter
+    const stability = Math.max(0, Math.round((1 - state.joltInstability) * 100));
+    const stabColor = stability > 65 ? '#00f0ff' : stability > 35 ? '#ff9d00' : '#ff2a5f';
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 20, 40, 0.8)';
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(cx - meterW / 2, baseY - 22, meterW, 48, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = stabColor;
+    ctx.font = '10px "Share Tech Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(`STABILITY: ${stability}%`, cx, baseY - 7);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    ctx.fillRect(cx - meterW / 2 + 10, baseY - 2, meterW - 20, 6);
+    ctx.fillStyle = stabColor;
+    ctx.fillRect(cx - meterW / 2 + 10, baseY - 2, (meterW - 20) * (stability / 100), 6);
+
+    // 2. Supply Balance Display
+    const diff = chutes.right.throughput - chutes.left.throughput; // -1 (left heavy) to +1 (right heavy)
+    const balanced = Math.abs(diff) < 0.3;
+    ctx.fillStyle = balanced ? '#7afcff' : '#ff9d00';
+    ctx.fillText(balanced ? 'SUPPLY: BALANCED' : 'SUPPLY: IMBALANCED', cx, baseY + 18);
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (state.shake > 0) {
@@ -890,6 +936,7 @@
     drawCentralGyroscope();
     drawPlatforms();
     drawChutes();
+    drawTelemetryMeters();
 
     // Brittle Frost Fractures
     for (const f of fractures) {
