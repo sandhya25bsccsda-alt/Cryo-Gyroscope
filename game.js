@@ -518,11 +518,46 @@
       fractureTimer = Math.max(3.5, 7.5 - state.sector * 0.45);
     }
 
-    // Update fractures
+    // Update fractures & collision detection (platforms + vulnerable areas)
     for (let i = fractures.length - 1; i >= 0; i--) {
       const f = fractures[i];
       f.x += f.vx * dt;
       f.y += f.vy * dt;
+
+      // 1. Fracture vs. Tilting Platforms
+      for (const p of platforms) {
+        if (Math.abs(f.x - p.x) < p.w * 0.5 + f.len * 0.35 &&
+            Math.abs(f.y - p.y) < p.h * 0.5 + 12) {
+          f.hp = 0;
+          p.joltOffset = (p.joltOffset || 0) + (Math.random() - 0.5) * 0.35;
+          playTone(320, 0.12, 'triangle', 0.06, 180);
+          spawnParticles(f.x, f.y, '#a8f9ff', 10, 150);
+          break;
+        }
+      }
+
+      // 2. Fracture vs. Vulnerable Area: Central Frost-Valve Gyroscope
+      if (f.hp > 0 && Math.hypot(f.x - gyro.x, f.y - gyro.y) < gyro.radius + f.len * 0.35) {
+        f.hp = 0;
+        damageVault(8);
+        spawnParticles(f.x, f.y, '#ff2a5f', 12, 170);
+      }
+
+      // 3. Fracture vs. Vulnerable Areas: Output Chutes
+      if (f.hp > 0) {
+        for (const key of ['left', 'right']) {
+          const c = chutes[key];
+          if (f.x + f.len * 0.3 > c.x && f.x - f.len * 0.3 < c.x + c.w &&
+              f.y + 10 > c.y && f.y - 10 < c.y + c.h) {
+            f.hp = 0;
+            c.throughput = Math.max(0, c.throughput - 0.15);
+            damageVault(6);
+            spawnParticles(f.x, f.y, '#ff2a5f', 12, 160);
+            break;
+          }
+        }
+      }
+
       if (f.x < -f.len - 40 || f.x > width + f.len + 40 || f.hp <= 0) {
         fractures.splice(i, 1);
       }
