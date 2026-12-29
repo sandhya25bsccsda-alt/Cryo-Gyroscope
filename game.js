@@ -771,7 +771,11 @@
   }
 
   function drawVaultBackground() {
-    ctx.fillStyle = '#020813';
+    const grad = ctx.createRadialGradient(width * 0.5, height * 0.3, 40, width * 0.5, height * 0.5, Math.max(width, height) * 0.8);
+    grad.addColorStop(0, '#071d38');
+    grad.addColorStop(0.55, '#030d1e');
+    grad.addColorStop(1, '#02060f');
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
     ctx.strokeStyle = 'rgba(0, 240, 255, 0.05)';
@@ -828,14 +832,14 @@
     }
     ctx.restore();
 
-    // 2. Middle Gimbal Ring (counter-rotating)
+    // 2. Middle Gimbal Ring (counter-rotating, plasma violet)
     const midSel = gyro.selectedRing === 'middle';
     ctx.save();
     ctx.rotate(gyro.middleAngle);
-    ctx.strokeStyle = midSel ? '#ffffff' : '#38b6ff';
+    ctx.strokeStyle = midSel ? '#ffffff' : '#a855f7';
     ctx.lineWidth = midSel ? 5 : 3;
-    ctx.shadowColor = midSel ? '#ffffff' : '#38b6ff';
-    ctx.shadowBlur = midSel ? 22 : 12;
+    ctx.shadowColor = midSel ? '#ffffff' : '#a855f7';
+    ctx.shadowBlur = midSel ? 22 : 14;
     ctx.beginPath();
     ctx.arc(0, 0, gyro.radius * 0.74, 0.2, Math.PI * 1.85);
     ctx.stroke();
@@ -849,14 +853,14 @@
     }
     ctx.restore();
 
-    // 3. Inner Gimbal Ring (fast independent spin)
+    // 3. Inner Gimbal Ring (fast independent spin, cryo-mint)
     const innerSel = gyro.selectedRing === 'inner';
     ctx.save();
     ctx.rotate(gyro.innerAngle);
-    ctx.strokeStyle = innerSel ? '#ffffff' : '#a8f9ff';
+    ctx.strokeStyle = innerSel ? '#ffffff' : '#38f9d7';
     ctx.lineWidth = innerSel ? 4.5 : 2.5;
-    ctx.shadowColor = innerSel ? '#ffffff' : '#7afcff';
-    ctx.shadowBlur = innerSel ? 20 : 10;
+    ctx.shadowColor = innerSel ? '#ffffff' : '#38f9d7';
+    ctx.shadowBlur = innerSel ? 20 : 12;
     ctx.beginPath();
     ctx.arc(0, 0, gyro.radius * 0.46, 0, Math.PI * 1.45);
     ctx.stroke();
