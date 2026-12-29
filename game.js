@@ -375,7 +375,9 @@
   }
 
   function addScore(base) {
-    state.score += Math.round(base * state.combo);
+    const balanced = chutes.left && chutes.right && Math.abs(chutes.right.throughput - chutes.left.throughput) < 0.3;
+    const overdrive = balanced && state.joltInstability <= 0.2;
+    state.score += Math.round(base * state.combo * (overdrive ? 1.5 : 1));
     state.combo = Math.min(12, state.combo + 1);
   }
 
