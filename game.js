@@ -991,8 +991,9 @@
     // 2. Supply Balance Display
     const diff = chutes.right.throughput - chutes.left.throughput; // -1 (left heavy) to +1 (right heavy)
     const balanced = Math.abs(diff) < 0.3;
-    ctx.fillStyle = balanced ? '#7afcff' : '#ff9d00';
-    ctx.fillText(balanced ? 'SUPPLY: BALANCED' : 'SUPPLY: IMBALANCED', cx, baseY + 18);
+    const overdrive = balanced && stability >= 80;
+    ctx.fillStyle = overdrive ? '#00f0ff' : balanced ? '#7afcff' : '#ff9d00';
+    ctx.fillText(overdrive ? 'CRYO-OVERDRIVE ACTIVE' : balanced ? 'SUPPLY: BALANCED' : 'SUPPLY: IMBALANCED', cx, baseY + 18);
 
     // 3. Level Objective & Timer
     ctx.fillStyle = 'rgba(214, 251, 255, 0.85)';
