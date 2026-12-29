@@ -804,6 +804,24 @@
     ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, width - 16, height - 16);
+
+    // Vault Bulkhead Corner Brackets
+    const b = 28;
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.6)';
+    ctx.lineWidth = 3;
+    const corners = [
+      [14, 14, 1, 1],
+      [width - 14, 14, -1, 1],
+      [14, height - 14, 1, -1],
+      [width - 14, height - 14, -1, -1],
+    ];
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * b, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + dy * b);
+      ctx.stroke();
+    }
   }
 
   function drawCentralGyroscope() {
