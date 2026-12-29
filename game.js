@@ -88,6 +88,8 @@
     middleAngle: 0,
     innerAngle: 0,
     selectedRing: null, // 'outer' | 'middle' | 'inner' | null
+    precessionBias: 0,  // induced tilt from ring rotation
+    precessionMid: 0,   // induced counter-tilt on mid platforms
     pulseCooldown: 0,
   };
 
@@ -192,9 +194,16 @@
     if (state.mode !== 'playing' || !gyro.selectedRing) return;
     e.preventDefault();
     const delta = Math.sign(e.deltaY) * 0.22; // positive = clockwise, negative = anticlockwise
-    if (gyro.selectedRing === 'outer') gyro.outerAngle += delta;
-    else if (gyro.selectedRing === 'middle') gyro.middleAngle += delta;
-    else if (gyro.selectedRing === 'inner') gyro.innerAngle += delta;
+    if (gyro.selectedRing === 'outer') {
+      gyro.outerAngle += delta;
+      gyro.precessionBias = Math.max(-0.35, Math.min(0.35, gyro.precessionBias + delta * 0.45));
+    } else if (gyro.selectedRing === 'middle') {
+      gyro.middleAngle += delta;
+      gyro.precessionMid = Math.max(-0.35, Math.min(0.35, gyro.precessionMid + delta * 0.55));
+    } else if (gyro.selectedRing === 'inner') {
+      gyro.innerAngle += delta;
+      gyro.precessionBias = Math.max(-0.35, Math.min(0.35, gyro.precessionBias + delta * 0.25));
+    }
   }, { passive: false });
 
   canvas.addEventListener('touchmove', (e) => {
@@ -226,6 +235,8 @@
     shake: 0,
     flash: 0,
     tiltInput: 0,
+    joltInstability: 0,
+    joltTimer: 6.5,
   };
 
   let orbs = [];
@@ -260,6 +271,8 @@
     state.shake = 0;
     state.flash = 0;
     state.tiltInput = 0;
+    state.joltInstability = 0;
+    state.joltTimer = 6.5;
 
     gyro.pulseCooldown = 0;
     orbs = [];
@@ -311,6 +324,15 @@
     });
     playTone(540, 0.25, 'triangle', 0.1, 160);
     spawnParticles(gyro.x, gyro.y, '#00f0ff', 14, 150);
+  }
+
+  function triggerExternalJolt() {
+    state.joltInstability = 1.0;
+    state.shake = 11;
+    playTone(95, 0.35, 'sawtooth', 0.1, 45);
+    for (const p of platforms) {
+      p.joltOffset = (Math.random() - 0.5) * 0.55;
+    }
   }
 
   function addScore(base) {
@@ -405,11 +427,22 @@
       if (keys['e']) rotDir += 1; // clockwise
       if (rotDir !== 0) {
         const manualSpeed = 4.5 * dt * rotDir;
-        if (gyro.selectedRing === 'outer') gyro.outerAngle += manualSpeed;
-        else if (gyro.selectedRing === 'middle') gyro.middleAngle += manualSpeed;
-        else if (gyro.selectedRing === 'inner') gyro.innerAngle += manualSpeed;
+        if (gyro.selectedRing === 'outer') {
+          gyro.outerAngle += manualSpeed;
+          gyro.precessionBias = Math.max(-0.35, Math.min(0.35, gyro.precessionBias + manualSpeed * 0.4));
+        } else if (gyro.selectedRing === 'middle') {
+          gyro.middleAngle += manualSpeed;
+          gyro.precessionMid = Math.max(-0.35, Math.min(0.35, gyro.precessionMid + manualSpeed * 0.5));
+        } else if (gyro.selectedRing === 'inner') {
+          gyro.innerAngle += manualSpeed;
+          gyro.precessionBias = Math.max(-0.35, Math.min(0.35, gyro.precessionBias + manualSpeed * 0.25));
+        }
       }
     }
+
+    // Gyroscope precession decay
+    gyro.precessionBias *= Math.pow(0.25, dt);
+    gyro.precessionMid *= Math.pow(0.25, dt);
 
     // Platform tilt input
     let keyTilt = 0;
@@ -425,11 +458,27 @@
       state.tiltInput *= 0.88;
     }
 
-    const maxTilt = 0.42; // ~24 degrees
-    for (const p of platforms) {
-      p.targetAngle = state.tiltInput * maxTilt * p.invert;
-      p.angle += (p.targetAngle - p.angle) * Math.min(1, dt * 12);
+    // External jolts
+    state.joltTimer -= dt;
+    if (state.joltTimer <= 0) {
+      triggerExternalJolt();
+      state.joltTimer = Math.max(4.5, 9.5 - state.sector * 0.6);
     }
+    if (state.joltInstability > 0) {
+      state.joltInstability = Math.max(0, state.joltInstability - dt * 0.38);
+    }
+
+    const maxTilt = 0.42; // ~24 degrees
+    const naturalPrecession = Math.sin(gyro.outerAngle) * 0.06;
+    platforms.forEach((p, idx) => {
+      const midOffset = (idx === 1 || idx === 2) ? gyro.precessionMid : 0;
+      const wobble = state.joltInstability > 0
+        ? Math.sin(state.elapsed * 22 + idx * 1.7) * 0.14 * state.joltInstability
+        : 0;
+      p.joltOffset = (p.joltOffset || 0) * Math.pow(0.2, dt);
+      p.targetAngle = state.tiltInput * maxTilt * p.invert + gyro.precessionBias + naturalPrecession + midOffset + p.joltOffset + wobble;
+      p.angle += (p.targetAngle - p.angle) * Math.min(1, dt * 12);
+    });
 
     // Spawn orbs from central frost-valve gyroscope
     spawnTimer -= dt;
@@ -672,11 +721,12 @@
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
 
-      ctx.fillStyle = 'rgba(8, 30, 58, 0.9)';
-      ctx.strokeStyle = '#00f0ff';
+      const unstable = state.joltInstability > 0.15;
+      ctx.fillStyle = unstable ? 'rgba(48, 22, 18, 0.9)' : 'rgba(8, 30, 58, 0.9)';
+      ctx.strokeStyle = unstable ? '#ff9d00' : '#00f0ff';
       ctx.lineWidth = 2;
-      ctx.shadowColor = '#00f0ff';
-      ctx.shadowBlur = 10;
+      ctx.shadowColor = unstable ? '#ff9d00' : '#00f0ff';
+      ctx.shadowBlur = unstable ? 14 : 10;
 
       ctx.beginPath();
       ctx.roundRect(-p.w / 2, -p.h / 2, p.w, p.h, 5);
