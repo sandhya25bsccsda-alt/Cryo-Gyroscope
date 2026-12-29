@@ -148,6 +148,53 @@ html, body {
   box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
 }
 
+.ring-controls {
+  position: fixed;
+  top: 76px;
+  left: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel-bg);
+  border: 1px solid var(--border-cyan);
+  border-radius: 6px;
+  padding: 6px 8px;
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  z-index: 15;
+}
+
+.ctrl-btn {
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  color: var(--ice);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 11px;
+  padding: 5px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.ctrl-btn:hover {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.18);
+}
+
+.ctrl-btn.active {
+  background: var(--cyan);
+  color: #020813;
+  font-weight: bold;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.6);
+}
+
+.ctrl-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(0, 240, 255, 0.25);
+  margin: 0 2px;
+}
+
 /* Overlays */
 .overlay {
   position: absolute;

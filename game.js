@@ -28,6 +28,9 @@
   const restartBtn = document.getElementById('restartBtn');
   const muteBtn = document.getElementById('muteBtn');
   const pauseBtn = document.getElementById('pauseBtn');
+  const ringBtns = document.querySelectorAll('.ctrl-btn[data-ring]');
+  const rotCCWBtn = document.getElementById('rotCCWBtn');
+  const rotCWBtn = document.getElementById('rotCWBtn');
 
   const STORAGE_KEY = 'cryogyroscopr_highscore_v1';
   let highScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
@@ -1080,6 +1083,33 @@
     hud.classList.remove('hidden');
     playTone(440, 0.2, 'triangle', 0.08, 880);
   }
+
+  function syncRingButtons() {
+    ringBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.ring === gyro.selectedRing);
+    });
+  }
+
+  ringBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.mode !== 'playing') return;
+      ensureAudio();
+      const ring = btn.dataset.ring;
+      gyro.selectedRing = gyro.selectedRing === ring ? null : ring;
+      syncRingButtons();
+      playTone(ring === 'inner' ? 880 : ring === 'middle' ? 660 : 520, 0.1, 'sine', 0.07);
+    });
+  });
+
+  const bindHold = (btn, keyName) => {
+    btn.addEventListener('mousedown', () => { keys[keyName] = true; });
+    btn.addEventListener('mouseup', () => { keys[keyName] = false; });
+    btn.addEventListener('mouseleave', () => { keys[keyName] = false; });
+    btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[keyName] = true; }, { passive: false });
+    btn.addEventListener('touchend', () => { keys[keyName] = false; });
+  };
+  bindHold(rotCCWBtn, 'q');
+  bindHold(rotCWBtn, 'e');
 
   startBtn.addEventListener('click', startGame);
   restartBtn.addEventListener('click', startGame);
